@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Building Maintenance DX - Full System Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+        /* Custom scrollbar for better visual on table */
+        .table-container::-webkit-scrollbar {
+            height: 8px;
+        }
+        .table-container::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1;
+            border-radius: 4px;
+        }
+        .table-container::-webkit-scrollbar-track {
+            background-color: #f1f1f1;
+        }
+        .page-link.active {
+            color: #2563eb; /* blue-600 */
+            border-bottom: 2px solid #2563eb;
+            padding-bottom: 0.25rem;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div id="app" class="min-h-screen">
+
+        <!-- Navigation Bar -->
+        <nav class="bg-white shadow-lg sticky top-0 z-10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex justify-between items-center h-16">
+                    <div class="flex-shrink-0 flex items-center">
+                        <svg class="h-8 w-8 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-2m-9 0H3m2 0h2M9 16h6M9 12h6M9 8h6" />
+                        </svg>
+                        <span class="ml-3 text-xl font-bold text-gray-800">DX Platform</span>
+                    </div>
+                    <div id="navbar" class="flex space-x-6">
+                        <a href="#" class="page-link" data-page="projects" onclick="navigate('projects', event)">Projects (Case List)</a>
+                        <a href="#" class="page-link" data-page="clients" onclick="navigate('clients', event)">Clients (Billing)</a>
+                        <a href="#" class="page-link" data-page="subcontractors" onclick="navigate('subcontractors', event)">Subcontractors (Payment)</a>
+                    </div>
+                    <div class="text-gray-600 text-sm">
+                        Welcome, Sales Rep ([User ID])
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main id="content-area" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <!-- Content will be rendered here by JavaScript -->
+        </main>
+
+        <!-- Simple Message Box for non-alert feedback -->
+        <div id="messageBox" class="fixed bottom-5 right-5 bg-indigo-600 text-white p-4 rounded-lg shadow-xl hidden transition duration-300 z-50"></div>
+    </div>
+
+    <script>
+        // Data to simulate the complexity of the Excel sheets
+        const sampleProjects = [
+            { case: 'WR241100589', site: "McDonald's Tokyo Ekimae", sales: 'Morimoto', client: '㈱Tenseisha', pq: 550000, vq: 425000, mq: 125000, status: 'Awaiting Deposit' },
+            { case: 'WR241000412', site: 'Yoshinoya Route 16 Noda (Air Conditioning)', sales: 'Morimoto', client: '㈱JAM', pq: 280000, vq: 185000, mq: 95000, status: 'Deposit Confirmed' },
+            { case: 'WR240900351', site: 'Lawson Kitasenju (Plumbing Repair)', sales: 'Tanaka', client: '㈱Sanki Service', pq: 1200000, vq: 850000, mq: 350000, status: 'Billed/Payment Due' },
+            { case: 'WR241200670', site: 'KFC Osaka Umeda Store', sales: 'Abe', client: '㈱OY', pq: 720000, vq: 500000, mq: 220000, status: 'Work Scheduled' },
+        ];
+
+        const sampleClients = [
+            { id: 1, name: '㈱Tenseisha', close: '25th', pay: 'Next Day', invoice: 'Email PDF', monthlyCount: 85 },
+            { id: 2, name: '㈱Sanki Service', close: 'End', pay: 'Next Day', invoice: 'Dedicated Format', monthlyCount: 120 },
+            { id: 3, name: '(Yes) Mibi', close: 'End', pay: 'Next Day', invoice: 'Mailed Paper', monthlyCount: 30 },
+            { id: 4, name: '㈱OY', close: 'End', pay: 'Next 15 Days', invoice: 'Email PDF', monthlyCount: 45 },
+            { id: 5, name: '㈱JAM', close: '20th', pay: 'Next 10 Days', invoice: 'Two Types (Regular/Emergency)', monthlyCount: 60 },
+        ];
+
+        const sampleSubcontractors = [
+            { id: 1, name: 'Air Lead (Reuse)', region: 'Kanto', type: 'Air Conditioning', vqTotal: 1285000, payMonth: '2025-12', status: 'Pending Approval' },
+            { id: 2, name: 'Clean Next', region: 'Chubu', type: 'Cleaning', vqTotal: 540000, payMonth: '2025-11', status: 'Payment Confirmed' },
+            { id: 3, name: 'K-group', region: 'Kinki', type: 'Interior', vqTotal: 310000, payMonth: '2026-01', status: 'Ready for Payment' },
+            { id: 4, name: '㈱Mird', region: 'Tohoku', type: 'Electrical', vqTotal: 88000, payMonth: '2025-12', status: 'Payment Confirmed' },
+        ];
+
+        // --- Core SPA Navigation Logic ---
+
+        let currentPage = 'projects';
+
+        function navigate(page, event) {
+            if (event) {
+                event.preventDefault(); // Stop page refresh
+            }
+
+            currentPage = page;
+            const contentArea = document.getElementById('content-area');
+
+            // Reset navigation bar active state
+            document.querySelectorAll('.page-link').forEach(link => link.classList.remove('active'));
+            document.querySelector(`.page-link[data-page="${page}"]`).classList.add('active');
+
+            // Render the corresponding content
+            switch (page) {
+                case 'projects':
+                    contentArea.innerHTML = renderProjects();
+                    break;
+                case 'clients':
+                    contentArea.innerHTML = renderClients();
+                    break;
+                case 'subcontractors':
+                    contentArea.innerHTML = renderSubcontractors();
+                    break;
+                default:
+                    contentArea.innerHTML = '<h2>Page Not Found</h2>';
+            }
+        }
+
+        // --- Utility Functions ---
+
+        function showMessage(message, duration = 3000) {
+            const box = document.getElementById('messageBox');
+            box.textContent = message;
+            box.classList.remove('hidden', 'opacity-0');
+            box.classList.add('opacity-100');
+            setTimeout(() => {
+                box.classList.remove('opacity-100');
+                box.classList.add('opacity-0');
+                // Hide fully after transition
+                setTimeout(() => box.classList.add('hidden'), 500); 
+            }, duration);
+        }
+
+        function formatCurrency(amount) {
+            return `¥ ${new Intl.NumberFormat('ja-JP').format(amount)}`;
+        }
+
+        // --- Module 1: Projects (Case List) View ---
+
+        function renderProjects() {
+            const totalPQ = sampleProjects.reduce((sum, p) => sum + p.pq, 0);
+            const totalVQ = sampleProjects.reduce((sum, p) => sum + p.vq, 0);
+            const totalMQ = totalPQ - totalVQ;
+
+            return `
+                <header class="mb-6">
+                    <h1 class="text-3xl font-extrabold text-gray-900">Project Management Dashboard</h1>
+                    <p class="text-gray-500">Centralized view of all 10,000+ cases and financials. (Replacing the massive **Case List** Excel sheet)</p>
+                </header>
+
+                <!-- Key Metrics Summary (Replacing manual Aggregate sheets) -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-blue-500">
+                        <p class="text-sm font-medium text-gray-500">Total PQ (Quote Value)</p>
+                        <p id="totalPQ" class="mt-1 text-3xl font-bold text-gray-900">${formatCurrency(totalPQ)}</p>
+                        <p class="text-xs text-green-500">+15% vs Last Period</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-yellow-500">
+                        <p class="text-sm font-medium text-gray-500">Total VQ (Vendor Cost)</p>
+                        <p id="totalVQ" class="mt-1 text-3xl font-bold text-gray-900">${formatCurrency(totalVQ)}</p>
+                        <p class="text-xs text-gray-500">Based on Subcontractor Sheet</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-green-500">
+                        <p class="text-sm font-medium text-gray-500">Total MQ (Gross Margin)</p>
+                        <p id="totalMQ" class="mt-1 text-3xl font-bold text-green-600">${formatCurrency(totalMQ)}</p>
+                        <p class="text-xs text-gray-500">Calculated Automatically</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-indigo-500">
+                        <p class="text-sm font-medium text-gray-500">Open Cases (In Progress)</p>
+                        <p id="openCases" class="mt-1 text-3xl font-bold text-gray-900">452</p>
+                        <p class="text-xs text-blue-500">Ready for Billing: 85</p>
+                    </div>
+                </div>
+
+                <!-- Toolbar & Actions -->
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-6 space-y-4 sm:space-y-0">
+                    <div class="flex w-full sm:w-1/2">
+                        <input type="text" id="searchInput" placeholder="Search by Case Number, Site Name, or Sales Rep..." class="w-full p-2.5 border border-gray-300 rounded-l-lg focus:ring-blue-500 focus:border-blue-500 shadow-sm">
+                        <button class="bg-blue-600 text-white p-2.5 rounded-r-lg hover:bg-blue-700 transition duration-150">Search</button>
+                    </div>
+                    <button onclick="showMessage('Opening a new Case Entry Form... (This is where the sales staff enter all the details)')" class="w-full sm:w-auto px-4 py-2 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700 transition duration-150 transform hover:scale-[1.01]">
+                        + Add New Project
+                    </button>
+                </div>
+
+                <!-- Project List Table -->
+                <div class="bg-white rounded-xl shadow-xl overflow-x-auto table-container">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Case Number</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Site Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Responsible Sales</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Client (Trading Partner)</th>
+                                <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">PQ (Quote)</th>
+                                <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">MQ (Margin)</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status (Deposit Conf.)</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${sampleProjects.map(p => `
+                                <tr class="hover:bg-gray-100 cursor-pointer transition duration-100" onclick="showMessage('Viewing detailed data for Case: ${p.case}')">
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${p.case}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${p.site}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${p.sales}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-blue-600 font-medium">${p.client}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold">${formatCurrency(p.pq)}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold ${p.mq < 100000 ? 'text-red-600' : 'text-green-600'}">${formatCurrency(p.mq)}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusBadge(p.status)}">
+                                            ${p.status}
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                        <a href="#" onclick="event.stopPropagation(); showMessage('Editing Case: ${p.case}')" class="text-indigo-600 hover:text-indigo-900">Edit</a>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                            <!-- Pagination/More rows simulation here -->
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function getStatusBadge(status) {
+            switch (status) {
+                case 'Awaiting Deposit': return 'bg-yellow-100 text-yellow-800';
+                case 'Deposit Confirmed': return 'bg-green-100 text-green-800';
+                case 'Billed/Payment Due': return 'bg-blue-100 text-blue-800';
+                case 'Work Scheduled': return 'bg-indigo-100 text-indigo-800';
+                default: return 'bg-gray-100 text-gray-800';
+            }
+        }
+
+        // --- Module 2: Clients (Billing) View ---
+
+        function renderClients() {
+            return `
+                <header class="mb-6">
+                    <h1 class="text-3xl font-extrabold text-gray-900">Clients & Automated Billing Rules</h1>
+                    <p class="text-gray-500">Management of all 159 Trading Partners and their unique payment terms. (Replacing the **Trading Partners** Excel sheet)</p>
+                </header>
+
+                <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-8 rounded-lg shadow-sm">
+                    <div class="flex">
+                        <div class="flex-shrink-0">
+                            <svg class="h-5 w-5 text-yellow-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M8.485 2.495c.792-1.47 2.846-1.47 3.638 0l.55 1.025a3 3 0 01-2.738 4.48 3 3 0 01-2.738-4.48l.55-1.025zM10 18a8 8 0 100-16 8 8 0 000 16zM9 12a1 1 0 112 0v2a1 1 0 11-2 0v-2z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <div class="ml-3">
+                            <h3 class="text-sm font-medium text-yellow-800">Billing Automation Preview</h3>
+                            <p class="text-sm text-yellow-700">The system automatically uses the rules below to calculate invoices and payment due dates, eliminating the need for manual date calculation formulas.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-xl overflow-x-auto table-container">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Business Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Closing Date (締め日)</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Deposit Tightening</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Deposit Date (入金日)</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Invoice Notes</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Invoices Ready (Current Month)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${sampleClients.map(c => `
+                                <tr class="hover:bg-gray-100 cursor-pointer transition duration-100" onclick="showMessage('Viewing detailed billing history for ${c.name}')">
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${c.name}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-semibold">${c.close}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${c.pay}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${c.pay.includes('Next') ? 'Next Month' : c.pay}</td>
+                                    <td class="px-6 py-4 whitespace-pre-wrap text-sm text-gray-500 max-w-xs">${c.invoice}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-center">
+                                        <span class="text-blue-600 hover:underline">${c.monthlyCount}</span>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        // --- Module 3: Subcontractors (Payment) View ---
+
+        function renderSubcontractors() {
+            return `
+                <header class="mb-6">
+                    <h1 class="text-3xl font-extrabold text-gray-900">Subcontractor Payment & VQ Management</h1>
+                    <p class="text-gray-500">Centralized list of 320 subcontractors and automated VQ (Vendor Cost) tracking. (Replacing **Subcontractor List** and **Payment 1** sheets)</p>
+                </header>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-red-500">
+                        <p class="text-sm font-medium text-gray-500">VQ Total Payable (Current Month)</p>
+                        <p class="mt-1 text-3xl font-bold text-red-600">¥ 28,760,656</p>
+                        <p class="text-xs text-red-500">Needs Payment Confirmation (Manual process is simplified)</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-green-500">
+                        <p class="text-sm font-medium text-gray-500">Total Subcontractors</p>
+                        <p class="mt-1 text-3xl font-bold text-gray-900">320</p>
+                        <p class="text-xs text-green-500">Active: 280 / On Hold: 40</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-md border-t-4 border-yellow-500">
+                        <p class="text-sm font-medium text-gray-500">VQ Reconciliation Status</p>
+                        <p class="mt-1 text-3xl font-bold text-yellow-600">NG (Requires Review)</p>
+                        <p class="text-xs text-gray-500">Automated check shows discrepancy vs. Invoice (Replaces manual 'Judgment' row)</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-xl overflow-x-auto table-container">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subcontractor Name</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Region</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Specialty (Type of Construction)</th>
+                                <th scope="col" class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">VQ Total (Current Pay Month)</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Payment Month</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Payment Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            ${sampleSubcontractors.map(s => `
+                                <tr class="hover:bg-gray-100 cursor-pointer transition duration-100" onclick="showMessage('Viewing payment history for ${s.name}')">
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${s.name}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${s.region}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${s.type}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold">${formatCurrency(s.vqTotal)}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${s.payMonth}</td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getPaymentBadge(s.status)}">
+                                            ${s.status}
+                                        </span>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+        
+        function getPaymentBadge(status) {
+            switch (status) {
+                case 'Pending Approval': return 'bg-yellow-100 text-yellow-800';
+                case 'Ready for Payment': return 'bg-red-100 text-red-800';
+                case 'Payment Confirmed': return 'bg-green-100 text-green-800';
+                default: return 'bg-gray-100 text-gray-800';
+            }
+        }
+
+
+        // --- Initialization ---
+
+        // Load the initial page on startup
+        window.onload = function() {
+            navigate(currentPage);
+        }
+
+    </script>
+</body>
+</html>
